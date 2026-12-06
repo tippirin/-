@@ -326,6 +326,12 @@ textarea.td-big{font-size:16px;line-height:1.6;white-space:pre-wrap}
 .mm-bar{position:absolute;left:9px;right:9px;bottom:5px;height:5px;border-radius:2px;background:var(--bc)}
 .mm-sizes{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:10px}
 .mm-sizes button{height:48px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--text);font-size:16px}
+.mm-szf{display:flex;gap:8px;align-items:center;margin-bottom:6px}
+.mm-szf input{flex:1;min-width:0;font:inherit;font-size:22px;text-align:center;padding:8px;border-radius:10px;border:2px solid var(--accent);background:var(--bg);color:var(--text)}
+.mm-szb{flex:none;width:46px;height:48px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--text);font-size:22px}
+.mm-szok{flex:none!important;padding:12px 16px!important}
+.mm-szhint{font-size:12px;color:var(--sub);margin-bottom:8px}
+.mm-szpv{height:76px;overflow:hidden;display:flex;align-items:center;justify-content:center;background:#000;color:#eee;border-radius:10px;margin-bottom:12px;white-space:nowrap}
 .mm-sizes button.on{border:2px solid var(--accent);font-weight:700}
 /* color picker (アイビスペイント風) */
 .sheet.cp-sheet{background:#2e2e2e;color:#fff;padding:12px 12px calc(12px + env(safe-area-inset-bottom))}
@@ -1733,7 +1739,7 @@ function mAfterFmt(){
 function mCurSize(){
   var b=mBodyEl();if(!b)return 17;var sel=getSelection(),n=sel.rangeCount?sel.anchorNode:null;
   if(!n||!b.contains(n))n=b;if(n.nodeType===3)n=n.parentNode;
-  return Math.round(parseFloat(getComputedStyle(n).fontSize))||17;
+  return Math.round(parseFloat(getComputedStyle(n).fontSize)*10)/10||17;
 }
 function mSetSize(px){
   var E=mmEd;if(!E)return;mRestore();E.pendPx=px;
@@ -1748,8 +1754,21 @@ function mStepSize(d){
 }
 function mSizeSheet(){
   var c=mCurSize();
-  var s=openSheet('<h3>文字の大きさ</h3><div class="mm-sizes">'+MSIZES.map(function(n){return '<button data-px="'+n+'" class="'+(n===c?'on':'')+'" style="font-size:'+Math.min(n,26)+'px">'+n+'</button>'}).join('')+'</div><div class="btns"><button class="btn" data-x>閉じる</button></div>');
-  s.onclick=function(e){var b=e.target.closest('[data-px]');if(b){closeSheet();mSetSize(+b.dataset.px);return}if(e.target.closest('[data-x]'))closeSheet()};
+  var s=openSheet('<h3>文字の大きさ</h3><form class="mm-szf"><button type="button" class="mm-szb" data-d="-1" aria-label="小さく">−</button>'+
+    '<input id="mmSzIn" type="number" inputmode="decimal" min="1" max="200" step="0.1" value="'+c+'" aria-label="文字の大きさ"><button type="button" class="mm-szb" data-d="1" aria-label="大きく">＋</button>'+
+    '<button class="btn pri mm-szok">決定</button></form><div class="mm-szhint">1〜200の数字を入力できます（小数点も使えます）</div>'+
+    '<div class="mm-szpv" id="mmSzPv">あいうABC</div>'+
+    '<div class="mm-sizes">'+MSIZES.map(function(n){return '<button data-px="'+n+'" class="'+(n===c?'on':'')+'" style="font-size:'+Math.min(n,26)+'px">'+n+'</button>'}).join('')+'</div><div class="btns"><button class="btn" data-x>閉じる</button></div>');
+  var inp=$('#mmSzIn',s),pv=$('#mmSzPv',s);
+  var val=function(){var v=parseFloat(String(inp.value).replace(',','.'));if(!isFinite(v))return null;return Math.round(Math.max(1,Math.min(200,v))*10)/10};
+  var prev=function(){var v=val();pv.style.fontSize=(v||c)+'px'};
+  inp.addEventListener('input',prev);prev();
+  $('form',s).onsubmit=function(e){e.preventDefault();var v=val();if(!v){inp.focus();return}closeSheet();mSetSize(v)};
+  s.onclick=function(e){
+    var d=e.target.closest('[data-d]');if(d){var v=(val()||c)+(+d.dataset.d);inp.value=Math.round(Math.max(1,Math.min(200,v))*10)/10;prev();return}
+    var b=e.target.closest('[data-px]');if(b){closeSheet();mSetSize(+b.dataset.px);return}
+    if(e.target.closest('[data-x]'))closeSheet();
+  };
 }
 function mFmtState(){
   var E=mmEd;if(!E)return;
