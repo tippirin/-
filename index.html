@@ -367,6 +367,10 @@ textarea.td-big{font-size:16px;line-height:1.6;white-space:pre-wrap}
 .mm-colors{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:4px 0 14px}
 .mm-colors button{height:56px;border-radius:6px;border:3px solid transparent;background:var(--mc);color:#111;font-size:13px;font-weight:600}
 .mm-colors button.on{border-color:var(--text)}
+.mm-free{display:flex;align-items:center;gap:12px;width:100%;margin:0 0 12px;padding:10px 12px;border-radius:10px;border:2px solid var(--line);background:var(--bg);color:var(--text);text-align:left}
+.mm-free.on{border:3px solid var(--text)}
+.mm-free-sw{flex:none;width:40px;height:40px;border-radius:50%}
+.mm-free b{display:block;font-size:15px}.mm-free small{font-size:12px;color:var(--sub)}
 .mm-colors button.all{background:var(--bg);color:var(--text);border:2px dashed var(--line)}
 .mm-colors button.all.on{border:3px solid var(--text)}
 :root[data-view="memo"] nav{background:#1f1f1f;border-top-color:#333}
@@ -1491,8 +1495,11 @@ var MSVG={
 };
 var mmEd=null,mmSearch=false,mmQuery='';
 function memos(){if(!Array.isArray(state.memos))state.memos=[];return state.memos}
-function mcol(k){for(var i=0;i<MCOL.length;i++)if(MCOL[i][0]===k)return MCOL[i];return MCOL[2]}
-function mcolIdx(k){for(var i=0;i<MCOL.length;i++)if(MCOL[i][0]===k)return i;return 2}
+function mIsHex(k){return typeof k==='string'&&/^#[0-9a-f]{6}$/i.test(k)}
+function mShade(hex,f){var n=parseInt(hex.slice(1),16),c=[n>>16,(n>>8)&255,n&255].map(function(x){return Math.round(x*f)});return '#'+c.map(function(x){return ('0'+x.toString(16)).slice(-2)}).join('')}
+function mcol(k){for(var i=0;i<MCOL.length;i++)if(MCOL[i][0]===k)return MCOL[i];if(mIsHex(k)){k=k.toUpperCase();return [k,'カスタム',k,mShade(k,0.5),mShade(k,0.17)]}return MCOL[2]}
+function mcolIdx(k){for(var i=0;i<MCOL.length;i++)if(MCOL[i][0]===k)return i;if(mIsHex(k)){var n=parseInt(k.slice(1),16),r=(n>>16)/255,g=((n>>8)&255)/255,b=(n&255)/255,mx=Math.max(r,g,b),mn=Math.min(r,g,b),d=mx-mn,h=0;if(d){if(mx===r)h=((g-b)/d+6)%6;else if(mx===g)h=(b-r)/d+2;else h=(r-g)/d+4}return MCOL.length+h}return 2}
+function mCustomInUse(){var seen={},out=[];memos().forEach(function(m){if(mIsHex(m.color)){var k=m.color.toUpperCase();if(!seen[k]){seen[k]=1;out.push(k)}}});return out}
 function mFind(id){var a=memos();for(var i=0;i<a.length;i++)if(a[i].id===id)return a[i];return null}
 function mTitle(m){if(m.title&&m.title.trim())return m.title.trim();var l=(m.body||'').split('\n').map(function(x){return x.trim()}).filter(Boolean)[0];return l||''}
 function mDate(ts){
@@ -1505,7 +1512,7 @@ function mStamp(ts){var d=new Date(ts||Date.now());return d.getFullYear()+'/'+(d
 function mSorted(){
   var k=ui.mSort||'updated',f=ui.mFilter||'',q=mmQuery.trim().toLowerCase();
   var a=memos().filter(function(m){
-    if(f&&m.color!==f)return false;
+    if(f&&String(m.color).toUpperCase()!==String(f).toUpperCase())return false;
     if(q&&((m.title||'')+'\n'+(m.body||'')).toLowerCase().indexOf(q)<0)return false;
     return true;
   });
@@ -1548,7 +1555,8 @@ function mSortSheet(){
 function mFilterSheet(){
   var cur=ui.mFilter||'';
   var s=openSheet('<h3>色で絞り込み</h3><div class="mm-colors"><button class="all'+(cur?'':' on')+'" data-c="">すべて</button>'+
-    MCOL.map(function(c){return '<button class="'+(c[0]===cur?'on':'')+'" data-c="'+c[0]+'" style="--mc:'+c[2]+'">'+c[1]+'</button>'}).join('')+'</div><div class="btns"><button class="btn" data-x>閉じる</button></div>');
+    MCOL.map(function(c){return '<button class="'+(c[0]===cur?'on':'')+'" data-c="'+c[0]+'" style="--mc:'+c[2]+'">'+c[1]+'</button>'}).join('')+
+    mCustomInUse().map(function(k){return '<button class="'+(k===String(cur).toUpperCase()?'on':'')+'" data-c="'+k+'" style="--mc:'+k+'">'+k+'</button>'}).join('')+'</div><div class="btns"><button class="btn" data-x>閉じる</button></div>');
   s.onclick=function(e){var b=e.target.closest('[data-c]');if(b){ui.mFilter=b.dataset.c;saveUI();renderMemo();closeSheet();return}if(e.target.closest('[data-x]'))closeSheet()};
 }
 
@@ -1634,8 +1642,11 @@ function mApplyColor(k){
 }
 function mColorSheet(){
   var cur=mmEd.color;
-  var s=openSheet('<h3>色を選ぶ</h3><div class="mm-colors">'+MCOL.map(function(c){return '<button class="'+(c[0]===cur?'on':'')+'" data-c="'+c[0]+'" style="--mc:'+c[2]+'">'+c[1]+'</button>'}).join('')+'</div><div class="btns"><button class="btn" data-x>閉じる</button></div>');
-  s.onclick=function(e){var b=e.target.closest('[data-c]');if(b){mApplyColor(b.dataset.c);closeSheet();return}if(e.target.closest('[data-x]'))closeSheet()};
+  var cust=mIsHex(cur)?cur.toUpperCase():'';
+  var s=openSheet('<h3>色を選ぶ</h3><div class="mm-colors">'+MCOL.map(function(c){return '<button class="'+(c[0]===cur?'on':'')+'" data-c="'+c[0]+'" style="--mc:'+c[2]+'">'+c[1]+'</button>'}).join('')+'</div>'+
+    '<button class="mm-free'+(cust?' on':'')+'" data-free><span class="mm-free-sw" style="background:'+(cust||'conic-gradient(#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00)')+'"></span><span><b>自由に選ぶ</b><small>'+(cust?'今の色：'+cust:'アイビスペイントみたいに細かく選べます')+'</small></span></button>'+
+    '<div class="btns"><button class="btn" data-x>閉じる</button></div>');
+  s.onclick=function(e){var b=e.target.closest('[data-c]');if(b){mApplyColor(b.dataset.c);closeSheet();return}if(e.target.closest('[data-free]')){closeSheet();mPicker('memo');return}if(e.target.closest('[data-x]'))closeSheet()};
 }
 function mMoreSheet(){
   var s=openSheet('<h3>メモ</h3>'+
@@ -1826,7 +1837,8 @@ function cpCss(c,a){return a>=0.995?cpHex(c):'rgba('+c.join(',')+','+(Math.round
 var CHECKER='repeating-conic-gradient(#bbb 0 25%,#fff 0 50%) 0 0/10px 10px';
 function mPicker(kind){
   if(!mmEd)return;
-  var start=cpParse(kind==='fore'?(ui.mFore||'#FF0000'):(ui.mBack||'#FFFF00'))||{r:255,g:0,b:0,a:1};
+  var isMemo=kind==='memo';
+  var start=cpParse(isMemo?mcol(mmEd.color)[2]:kind==='fore'?(ui.mFore||'#FF0000'):(ui.mBack||'#FFFF00'))||{r:255,g:0,b:0,a:1};if(isMemo)start.a=1;
   var hv=cpRgb2hsv(start.r,start.g,start.b),S={h:hv.h,s:hv.s,v:hv.v,a:start.a};
   var oldCss=cpCss([start.r,start.g,start.b],start.a),tab=ui.cpTab||'rgb';
   var TABI={
@@ -1839,7 +1851,7 @@ function mPicker(kind){
     '<input class="cp-hex" id="cpHex" maxlength="7" spellcheck="false" autocomplete="off" aria-label="カラーコード"></div>'+
     '<div class="cp-panel" id="cpPanel"></div>'+
     '<div class="cp-tabs"><button data-t="pal">'+TABI.pal+'パレット</button><button data-t="rgb">'+TABI.rgb+'RGB</button><button data-t="hsb">'+TABI.hsb+'HSB</button></div></div>'+
-    '<div class="btns"><button class="btn" data-x="none">'+(kind==='fore'?'標準の色':'塗りなし')+'</button><button class="btn" data-x="cancel">キャンセル</button><button class="btn pri" data-x="ok">決定</button></div>');
+    '<div class="btns">'+(isMemo?'':'<button class="btn" data-x="none">'+(kind==='fore'?'標準の色':'塗りなし')+'</button>')+'<button class="btn" data-x="cancel">キャンセル</button><button class="btn pri" data-x="ok">決定</button></div>');
   s.classList.add('cp-sheet');
   var q=function(x){return $(x,s)};
   q('#cpOld').style.background=oldCss;
@@ -1869,7 +1881,7 @@ function mPicker(kind){
       p.innerHTML=(rec.length?'<div class="cp-pal-l">最近使った色</div><div class="cp-pal">'+rec.map(function(c){return '<button data-pc="'+esc(c)+'" style="--pc:'+esc(c)+'"></button>'}).join('')+'</div>':'')+
         '<div class="cp-pal-l">基本の色</div><div class="cp-pal">'+MPRESET.map(function(c){return '<button data-pc="'+c+'" style="--pc:'+c+'"></button>'}).join('')+'</div>';
     }else{
-      p.innerHTML=(tab==='rgb'?['r','g','b']:['h','s','v']).map(row).join('')+'<div class="cp-div"></div>'+row('a');
+      p.innerHTML=(tab==='rgb'?['r','g','b']:['h','s','v']).map(row).join('')+(isMemo?'':'<div class="cp-div"></div>'+row('a'));
     }
     update();
   };
@@ -1939,12 +1951,12 @@ function mPicker(kind){
     var b;
     if((b=e.target.closest('[data-t]'))){tab=b.dataset.t;ui.cpTab=tab;saveUI();renderPanel();return}
     if((b=e.target.closest('[data-pm]'))){var k=b.dataset.pm,v=Math.max(0,Math.min(MAX[k],get(k)+(+b.dataset.d)));set(k,v);update();return}
-    if((b=e.target.closest('[data-pc]'))){var c=cpParse(b.dataset.pc);if(c){var x=cpRgb2hsv(c.r,c.g,c.b);S.s=x.s;S.v=x.v;if(x.s>0&&x.v>0)S.h=x.h;S.a=c.a;update()}return}
+    if((b=e.target.closest('[data-pc]'))){var c=cpParse(b.dataset.pc);if(c){var x=cpRgb2hsv(c.r,c.g,c.b);S.s=x.s;S.v=x.v;if(x.s>0&&x.v>0)S.h=x.h;if(!isMemo)S.a=c.a;update()}return}
     if((b=e.target.closest('[data-x]'))){
       var k2=b.dataset.x;closeSheet();
       if(k2==='ok'){
         var css=cpCss(rgb(),S.a),rec=(ui.mRecent||[]).filter(function(c){return c!==css});rec.unshift(css);ui.mRecent=rec.slice(0,16);saveUI();
-        if(kind==='fore')mApplyFore(css,true);else mApplyBack(css,true);
+        if(isMemo)mApplyColor(cpHex(rgb()));else if(kind==='fore')mApplyFore(css,true);else mApplyBack(css,true);
       }else if(k2==='none'){
         if(kind==='fore')mApplyFore('#EEEEEE',false);else mApplyBack('transparent',false);
       }
